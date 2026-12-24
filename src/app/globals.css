@@ -178,3 +178,47 @@ h1, h2, h3, h4, h5, h6 {
   animation: electric-sweep 3.5s ease-in-out infinite;
   pointer-events: none;
 }
+
+/* Christmas Hero Decorations */
+@keyframes xmas-sway {
+  0%, 100% { transform: rotate(-2.2deg); }
+  50% { transform: rotate(2.2deg); }
+}
+
+@keyframes xmas-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-9px) rotate(14deg); }
+}
+
+@keyframes xmas-twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  50% { opacity: 0.85; transform: scale(1.2); }
+}
+
+.xmas-sway-a {
+  animation: xmas-sway 5.2s ease-in-out infinite;
+}
+
+.xmas-sway-b {
+  animation: xmas-sway 6.4s ease-in-out -1.8s infinite;
+}
+
+.xmas-sway-c {
+  animation: xmas-sway 4.6s ease-in-out -0.9s infinite;
+}
+
+.xmas-float-a {
+  animation: xmas-float 7s ease-in-out infinite;
+}
+
+.xmas-float-b {
+  animation: xmas-float 8.5s ease-in-out -2.4s infinite;
+}
+
+.xmas-twinkle {
+  animation: xmas-twinkle 3.8s ease-in-out infinite;
+}
+
+.xmas-twinkle-delay {
+  animation: xmas-twinkle 4.4s ease-in-out -2s infinite;
+}

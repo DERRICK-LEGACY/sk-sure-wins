@@ -10,6 +10,7 @@ import BookSection from "@/components/BookSection";
 import SocialSection from "@/components/SocialSection";
 import Navbar from "@/components/Navbar";
 import FloatingChat from "@/components/FloatingChat";
+import { ChristmasBadge, ChristmasOrnaments } from "@/components/ChristmasDecor";
 import { submitTestimonial } from "@/app/actions";
 import { FreeHook, Ticket as WonTicket, Testimonial, Package } from '@prisma/client';
 
@@ -190,7 +191,11 @@ export default function HomePage({ freeHooks, wonTickets, testimonials = [], spe
           {/* GRADIENT OVERLAY */}
           <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/60 to-[#0A0A0F] z-0"></div>
 
+          {/* CHRISTMAS HANGING ORNAMENTS & SNOWFLAKES */}
+          <ChristmasOrnaments />
+
           <div className="relative z-10 flex flex-col items-center w-full max-w-5xl mx-auto mt-2 sm:mt-4">
+            <ChristmasBadge />
             <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className="inline-flex items-center gap-2 px-4 sm:px-5 py-1.5 sm:py-2 rounded-full glass-panel border border-white/10 text-white/80 text-[10px] md:text-xs font-black tracking-[0.2em] mb-6 sm:mb-10 uppercase shadow-xl backdrop-blur-md">
               <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-pulse"></span>
               Uganda&apos;s Most Trusted Sports Analysts
