@@ -7,6 +7,64 @@ import { useEffect, useRef, useState } from "react";
  */
 const NEW_YEAR_2027_MS = Date.parse("2027-01-01T00:00:00+03:00");
 
+type ColorKey = "gold" | "red" | "blue" | "emerald" | "violet" | "platinum";
+
+interface PaletteDef {
+  hue: number;
+  sat: number;
+  inner: string;
+  mid: string;
+  outer: string;
+}
+
+const PALETTES: Record<ColorKey, PaletteDef> = {
+  gold: {
+    hue: 43,
+    sat: 96,
+    inner: "rgba(255, 252, 224, 0.98)",
+    mid: "rgba(244, 198, 72, 0.48)",
+    outer: "rgba(212, 175, 55, 0)",
+  },
+  red: {
+    hue: 355,
+    sat: 96,
+    inner: "rgba(255, 232, 235, 0.98)",
+    mid: "rgba(255, 62, 86, 0.50)",
+    outer: "rgba(220, 20, 60, 0)",
+  },
+  blue: {
+    hue: 212,
+    sat: 96,
+    inner: "rgba(232, 247, 255, 0.98)",
+    mid: "rgba(56, 172, 255, 0.52)",
+    outer: "rgba(30, 110, 255, 0)",
+  },
+  emerald: {
+    hue: 150,
+    sat: 90,
+    inner: "rgba(232, 255, 244, 0.98)",
+    mid: "rgba(42, 230, 140, 0.48)",
+    outer: "rgba(16, 185, 129, 0)",
+  },
+  violet: {
+    hue: 292,
+    sat: 94,
+    inner: "rgba(252, 235, 255, 0.98)",
+    mid: "rgba(220, 92, 255, 0.50)",
+    outer: "rgba(168, 85, 247, 0)",
+  },
+  platinum: {
+    hue: 45,
+    sat: 18,
+    inner: "rgba(255, 255, 255, 0.98)",
+    mid: "rgba(226, 236, 255, 0.42)",
+    outer: "rgba(255, 255, 255, 0)",
+  },
+};
+
+const COLOR_KEYS: ColorKey[] = ["red", "blue", "gold", "emerald", "violet", "platinum"];
+const PRIMARY_BURST_COLORS: ColorKey[] = ["red", "blue", "gold", "emerald", "violet"];
+
 interface Vec2 {
   x: number;
   y: number;
@@ -18,7 +76,10 @@ interface Rocket {
   vx: number;
   vy: number;
   targetY: number;
-  style: "willow" | "ring";
+  style: "willow" | "ring" | "peony" | "dual";
+  color: ColorKey;
+  secondaryColor: ColorKey;
+  scale: number;
   trail: Vec2[];
 }
 
@@ -31,12 +92,30 @@ interface Spark {
   maxLife: number;
   drag: number;
   gravity: number;
+  color: ColorKey;
   hue: number;
   sat: number;
   size: number;
   twinkleOffset: number;
-  isPlatinum: boolean;
   trail: Vec2[];
+}
+
+interface TextSpark {
+  sx: number;
+  sy: number;
+  tx: number;
+  ty: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: ColorKey;
+  hue: number;
+  sat: number;
+  size: number;
+  phase: number;
+  delay: number;
+  isHeadline: boolean;
 }
 
 interface BokehOrb {
@@ -48,7 +127,7 @@ interface BokehOrb {
   baseAlpha: number;
   phase: number;
   phaseSpeed: number;
-  sprite: "gold" | "ivory";
+  color: ColorKey;
 }
 
 function createGlowSprite(inner: string, mid: string, outer: string, size = 64) {
@@ -60,20 +139,150 @@ function createGlowSprite(inner: string, mid: string, outer: string, size = 64) 
   const half = size / 2;
   const grad = gctx.createRadialGradient(half, half, 0, half, half, half);
   grad.addColorStop(0, inner);
-  grad.addColorStop(0.35, mid);
+  grad.addColorStop(0.32, mid);
   grad.addColorStop(1, outer);
   gctx.fillStyle = grad;
   gctx.fillRect(0, 0, size, size);
   return c;
 }
 
+function pickRandom<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
 /**
- * Luxury New Year 2027 Ambient Canvas:
- * - Pre-baked glow sprites (zero per-frame shadowBlur = smooth 60/120 FPS)
- * - Clean transparent clearRect + velocity trails (zero Safari smudge artifact over <video>)
- * - Pauses automatically when scrolled out of view or tab is hidden
- * - Respects prefers-reduced-motion
- * - Interactive: tapping/clicking open hero sky launches an extra gold willow burst
+ * Sample crisp pixel coordinates for the firework word finale:
+ * Line 1: "2027"
+ * Line 2: "FROM SK SURE WINS"
+ */
+function sampleTextFormation(width: number, height: number, isMobile: boolean) {
+  const boxW = Math.floor(Math.min(Math.max(width * (isMobile ? 0.9 : 0.72), 290), 820));
+  const boxH = Math.floor(Math.min(Math.max(boxW * 0.34, 120), 255));
+
+  const off = document.createElement("canvas");
+  off.width = boxW;
+  off.height = boxH;
+  const octx = off.getContext("2d");
+  if (!octx) return null;
+
+  octx.clearRect(0, 0, boxW, boxH);
+  octx.fillStyle = "#ffffff";
+  octx.textAlign = "center";
+  octx.textBaseline = "middle";
+
+  // Line 1: Bold monumental "2027"
+  const yearSize = Math.floor(boxH * 0.54);
+  octx.font = `900 ${yearSize}px Outfit, Inter, Arial, sans-serif`;
+  octx.fillText("2027", boxW / 2, boxH * 0.37);
+
+  // Line 2: Crisp "FROM SK SURE WINS"
+  const subSize = Math.floor(Math.min(boxH * 0.165, boxW * 0.064));
+  octx.font = `800 ${subSize}px Outfit, Inter, Arial, sans-serif`;
+  octx.fillText("FROM SK SURE WINS", boxW / 2, boxH * 0.78);
+
+  const img = octx.getImageData(0, 0, boxW, boxH).data;
+  const originX = (width - boxW) / 2;
+  const originY = Math.max(height * (isMobile ? 0.14 : 0.15), 88);
+  const centerX = width / 2;
+  const centerY = originY + boxH * 0.45;
+
+  // Separate sampling densities so "2027" glows ultra-thick and "FROM SK SURE WINS" stays super legible
+  const yearStep = isMobile ? 5 : 6;
+  const subStep = isMobile ? 3.5 : 4.2;
+
+  const points: TextSpark[] = [];
+  const subStartRow = Math.floor(boxH * 0.63);
+  const yearAccentColors: ColorKey[] = ["gold", "red", "blue", "gold", "emerald", "violet"];
+
+  // Sample "2027"
+  for (let y = 0; y < subStartRow; y += yearStep) {
+    for (let x = 0; x < boxW; x += yearStep) {
+      const idx = (Math.floor(y) * boxW + Math.floor(x)) * 4 + 3;
+      if (img[idx] > 140) {
+        // Assign vibrant per-digit color blend (2 = red/gold, 0 = gold, 2 = blue, 7 = emerald/gold)
+        const rel = x / boxW;
+        let color: ColorKey = "gold";
+        if (rel < 0.36) color = Math.random() < 0.35 ? "red" : "gold";
+        else if (rel < 0.5) color = Math.random() < 0.25 ? "platinum" : "gold";
+        else if (rel < 0.64) color = Math.random() < 0.4 ? "blue" : "gold";
+        else color = Math.random() < 0.3 ? pickRandom(yearAccentColors) : "gold";
+
+        const pal = PALETTES[color];
+        points.push({
+          sx: centerX + (Math.random() - 0.5) * 18,
+          sy: centerY + (Math.random() - 0.5) * 18,
+          tx: originX + x,
+          ty: originY + y,
+          x: centerX,
+          y: centerY,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: (Math.random() - 0.5) * 1.0 - 0.25,
+          color,
+          hue: pal.hue + (Math.random() - 0.5) * 10,
+          sat: pal.sat,
+          size: isMobile ? 1.9 : 2.3,
+          phase: Math.random() * Math.PI * 2,
+          delay: Math.random() * 0.14,
+          isHeadline: true,
+        });
+      }
+    }
+  }
+
+  // Sample "FROM SK SURE WINS"
+  for (let y = subStartRow; y < boxH; y += subStep) {
+    for (let x = 0; x < boxW; x += subStep) {
+      const idx = (Math.floor(y) * boxW + Math.floor(x)) * 4 + 3;
+      if (img[idx] > 115) {
+        const roll = Math.random();
+        const color: ColorKey =
+          roll < 0.52 ? "platinum" : roll < 0.78 ? "gold" : roll < 0.9 ? "blue" : "red";
+        const pal = PALETTES[color];
+        points.push({
+          sx: centerX + (Math.random() - 0.5) * 24,
+          sy: originY + boxH * 0.78 + (Math.random() - 0.5) * 12,
+          tx: originX + x,
+          ty: originY + y,
+          x: centerX,
+          y: originY + boxH * 0.78,
+          vx: (Math.random() - 0.5) * 1.2,
+          vy: (Math.random() - 0.5) * 0.9 - 0.2,
+          color,
+          hue: pal.hue + (Math.random() - 0.5) * 8,
+          sat: pal.sat,
+          size: isMobile ? 1.35 : 1.65,
+          phase: Math.random() * Math.PI * 2,
+          delay: 0.08 + Math.random() * 0.16,
+          isHeadline: false,
+        });
+      }
+    }
+  }
+
+  // Keep particle budget smooth on all devices
+  const maxPoints = isMobile ? 420 : 620;
+  if (points.length > maxPoints) {
+    const keepRatio = maxPoints / points.length;
+    return {
+      points: points.filter(() => Math.random() <= keepRatio),
+      centerX,
+      centerY,
+      boxW,
+      boxH,
+    };
+  }
+
+  return { points, centerX, centerY, boxW, boxH };
+}
+
+/**
+ * Rapid Multi-Color New Year 2027 Firework Engine + Sky-Written "2027 FROM SK SURE WINS"
+ * - Big vibrant shells: Red, Blue, Gold, Emerald, Violet, Platinum (plus dual-color bursts!)
+ * - Rapid continuous salvos filling the sky while keeping frame pacing buttery-smooth
+ * - Periodic choreographed firework word formation: "2027" / "FROM SK SURE WINS"
+ * - Pre-baked glow sprites per color (zero per-frame shadowBlur)
+ * - Auto-pauses off-screen / hidden tab & respects prefers-reduced-motion
+ * - Interactive: tap/click empty hero sky to launch extra giant multi-color burst
  */
 export function NewYearDecor() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -90,25 +299,69 @@ export function NewYearDecor() {
     const prefersReduced =
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-    // Pre-bake soft radial sprites once (massive perf win over shadowBlur)
-    const goldBokehSprite = createGlowSprite(
-      "rgba(255, 240, 185, 0.55)",
-      "rgba(212, 175, 55, 0.18)",
-      "rgba(212, 175, 55, 0)",
-      96
-    );
-    const ivoryBokehSprite = createGlowSprite(
-      "rgba(255, 255, 255, 0.45)",
-      "rgba(244, 227, 166, 0.12)",
-      "rgba(244, 227, 166, 0)",
-      96
-    );
-    const sparkFlareSprite = createGlowSprite(
-      "rgba(255, 252, 232, 0.95)",
-      "rgba(244, 204, 102, 0.35)",
-      "rgba(212, 175, 55, 0)",
-      36
-    );
+    // Pre-bake color-matched spark flares & bokeh orbs once (huge GPU win)
+    const flareSprites: Record<ColorKey, HTMLCanvasElement> = {
+      gold: createGlowSprite(PALETTES.gold.inner, PALETTES.gold.mid, PALETTES.gold.outer, 40),
+      red: createGlowSprite(PALETTES.red.inner, PALETTES.red.mid, PALETTES.red.outer, 40),
+      blue: createGlowSprite(PALETTES.blue.inner, PALETTES.blue.mid, PALETTES.blue.outer, 40),
+      emerald: createGlowSprite(
+        PALETTES.emerald.inner,
+        PALETTES.emerald.mid,
+        PALETTES.emerald.outer,
+        40
+      ),
+      violet: createGlowSprite(
+        PALETTES.violet.inner,
+        PALETTES.violet.mid,
+        PALETTES.violet.outer,
+        40
+      ),
+      platinum: createGlowSprite(
+        PALETTES.platinum.inner,
+        PALETTES.platinum.mid,
+        PALETTES.platinum.outer,
+        40
+      ),
+    };
+
+    const bokehSprites: Record<ColorKey, HTMLCanvasElement> = {
+      gold: createGlowSprite(
+        "rgba(255, 240, 185, 0.50)",
+        "rgba(212, 175, 55, 0.16)",
+        "rgba(212, 175, 55, 0)",
+        92
+      ),
+      red: createGlowSprite(
+        "rgba(255, 165, 175, 0.42)",
+        "rgba(235, 45, 75, 0.12)",
+        "rgba(235, 45, 75, 0)",
+        92
+      ),
+      blue: createGlowSprite(
+        "rgba(165, 222, 255, 0.42)",
+        "rgba(56, 152, 255, 0.12)",
+        "rgba(56, 152, 255, 0)",
+        92
+      ),
+      emerald: createGlowSprite(
+        "rgba(170, 255, 215, 0.36)",
+        "rgba(42, 210, 130, 0.11)",
+        "rgba(42, 210, 130, 0)",
+        92
+      ),
+      violet: createGlowSprite(
+        "rgba(240, 185, 255, 0.36)",
+        "rgba(195, 85, 255, 0.11)",
+        "rgba(195, 85, 255, 0)",
+        92
+      ),
+      platinum: createGlowSprite(
+        "rgba(255, 255, 255, 0.40)",
+        "rgba(220, 232, 255, 0.12)",
+        "rgba(220, 232, 255, 0)",
+        92
+      ),
+    };
 
     let width = 0;
     let height = 0;
@@ -119,28 +372,29 @@ export function NewYearDecor() {
     const rockets: Rocket[] = [];
     const sparks: Spark[] = [];
 
+    let textShow: {
+      points: TextSpark[];
+      elapsed: number; // seconds
+      centerX: number;
+      centerY: number;
+      boxW: number;
+      boxH: number;
+    } | null = null;
+
     const seedBokeh = () => {
       bokeh.length = 0;
-      const count = isMobile ? 11 : 18;
+      const count = isMobile ? 12 : 20;
       for (let i = 0; i < count; i++) {
-        const isEdge = i % 3 !== 0;
-        const leftSide = i % 2 === 0;
-        const x = isEdge
-          ? leftSide
-            ? Math.random() * width * 0.34
-            : width * (0.66 + Math.random() * 0.34)
-          : Math.random() * width;
-
         bokeh.push({
-          x,
+          x: Math.random() * width,
           y: Math.random() * height,
-          r: isMobile ? 12 + Math.random() * 24 : 18 + Math.random() * 44,
-          vy: -(0.12 + Math.random() * 0.24),
-          vx: (Math.random() - 0.5) * 0.12,
-          baseAlpha: 0.18 + Math.random() * 0.28,
+          r: isMobile ? 14 + Math.random() * 26 : 22 + Math.random() * 44,
+          vy: -(0.14 + Math.random() * 0.28),
+          vx: (Math.random() - 0.5) * 0.16,
+          baseAlpha: 0.15 + Math.random() * 0.22,
           phase: Math.random() * Math.PI * 2,
-          phaseSpeed: 0.008 + Math.random() * 0.014,
-          sprite: Math.random() < 0.72 ? "gold" : "ivory",
+          phaseSpeed: 0.009 + Math.random() * 0.015,
+          color: pickRandom(COLOR_KEYS),
         });
       }
     };
@@ -157,63 +411,125 @@ export function NewYearDecor() {
       if (bokeh.length === 0) seedBokeh();
     };
 
-    const spawnBurst = (x: number, y: number, style: "willow" | "ring") => {
-      // Soft cap to keep frame pacing rock-solid even with rapid clicks
-      if (sparks.length > (isMobile ? 220 : 420)) return;
+    const spawnBurst = (
+      x: number,
+      y: number,
+      style: "willow" | "ring" | "peony" | "dual",
+      colorOverride?: ColorKey,
+      secondaryOverride?: ColorKey,
+      scale = 1
+    ) => {
+      const maxSparks = isMobile ? 540 : 1050;
+      if (sparks.length > maxSparks) return;
 
-      const count = style === "willow" ? (isMobile ? 42 : 70) : isMobile ? 34 : 54;
-      const baseSpeed = isMobile ? 2.2 : 3.2;
+      const primary = colorOverride ?? pickRandom(PRIMARY_BURST_COLORS);
+      const secondary =
+        secondaryOverride ??
+        pickRandom(COLOR_KEYS.filter((c) => c !== primary));
 
-      for (let i = 0; i < count; i++) {
-        const isRingOuter = style === "ring" && i < Math.floor(count * 0.72);
-        const angle = isRingOuter
-          ? (i / Math.floor(count * 0.72)) * Math.PI * 2 + (Math.random() - 0.5) * 0.06
+      const baseCount =
+        style === "willow"
+          ? isMobile
+            ? 56
+            : 96
+          : style === "dual"
+          ? isMobile
+            ? 64
+            : 108
+          : style === "peony"
+          ? isMobile
+            ? 52
+            : 88
+          : isMobile
+          ? 48
+          : 78;
+
+      const baseSpeed = (isMobile ? 3.5 : 5.2) * scale;
+
+      for (let i = 0; i < baseCount; i++) {
+        const isOuterRing =
+          (style === "ring" || style === "dual") && i < Math.floor(baseCount * 0.62);
+
+        const angle = isOuterRing
+          ? (i / Math.floor(baseCount * 0.62)) * Math.PI * 2 + (Math.random() - 0.5) * 0.08
           : Math.random() * Math.PI * 2;
 
         const speed =
           style === "willow"
-            ? baseSpeed * (0.28 + Math.pow(Math.random(), 0.7) * 0.92)
-            : isRingOuter
-            ? baseSpeed * (0.85 + Math.random() * 0.16)
-            : baseSpeed * (0.18 + Math.random() * 0.42);
+            ? baseSpeed * (0.26 + Math.pow(Math.random(), 0.68) * 0.96)
+            : style === "peony"
+            ? baseSpeed * (0.42 + Math.pow(Math.random(), 0.55) * 0.78)
+            : isOuterRing
+            ? baseSpeed * (0.9 + Math.random() * 0.18)
+            : baseSpeed * (0.2 + Math.random() * 0.48);
 
-        const isPlatinum = Math.random() < 0.18;
+        const useSecondary =
+          style === "dual"
+            ? !isOuterRing
+            : style === "ring"
+            ? !isOuterRing
+            : Math.random() < 0.22;
+
+        const chosenColor = useSecondary ? secondary : primary;
+        const pal = PALETTES[chosenColor];
         const maxLife =
-          style === "willow" ? 78 + Math.random() * 44 : 54 + Math.random() * 28;
+          style === "willow"
+            ? 84 + Math.random() * 52
+            : 58 + Math.random() * 34;
 
         sparks.push({
           x,
           y,
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - (style === "willow" ? 0.35 : 0.1),
+          vy: Math.sin(angle) * speed - (style === "willow" ? 0.5 : 0.15),
           life: maxLife,
           maxLife,
-          drag: style === "willow" ? 0.962 : 0.955,
-          gravity: style === "willow" ? 0.052 : 0.038,
-          hue: isPlatinum ? 44 : 38 + Math.random() * 14,
-          sat: isPlatinum ? 30 : 88,
-          size: style === "willow" ? 1.1 + Math.random() * 1.1 : 1.0 + Math.random() * 0.9,
+          drag: style === "willow" ? 0.96 : 0.953,
+          gravity: style === "willow" ? 0.056 : 0.044,
+          color: chosenColor,
+          hue: pal.hue + (Math.random() - 0.5) * 14,
+          sat: pal.sat,
+          size: (style === "willow" ? 1.8 : 1.55) * scale + Math.random() * 1.15,
           twinkleOffset: Math.random() * Math.PI * 2,
-          isPlatinum,
           trail: [{ x, y }],
         });
       }
     };
 
-    const launchRocket = (targetX?: number, targetY?: number, styleOverride?: "willow" | "ring") => {
-      // Frame the left & right sky bands so the center headline remains ultra-readable
-      const onLeft = Math.random() < 0.5;
+    const launchRocket = (opts?: {
+      x?: number;
+      y?: number;
+      color?: ColorKey;
+      scale?: number;
+      style?: "willow" | "ring" | "peony" | "dual";
+    }) => {
+      // Spread across the entire sky (slight bias toward upper-outer framing)
+      const zoneRoll = Math.random();
       const x =
-        targetX ??
-        (onLeft
-          ? width * (0.07 + Math.random() * 0.21)
-          : width * (0.72 + Math.random() * 0.21));
-      const yDest = targetY ?? height * (0.16 + Math.random() * 0.24);
-      const startY = Math.min(height, yDest + (isMobile ? 160 : 250) + Math.random() * 60);
-      const travelY = Math.max(80, startY - yDest);
-      const gravity = 0.095;
+        opts?.x ??
+        (zoneRoll < 0.36
+          ? width * (0.06 + Math.random() * 0.26)
+          : zoneRoll < 0.72
+          ? width * (0.68 + Math.random() * 0.26)
+          : width * (0.28 + Math.random() * 0.44));
+
+      const yDest =
+        opts?.y ??
+        height * (zoneRoll >= 0.72 ? 0.1 + Math.random() * 0.17 : 0.12 + Math.random() * 0.34);
+
+      const startY = Math.min(height + 10, yDest + (isMobile ? 190 : 290) + Math.random() * 80);
+      const travelY = Math.max(90, startY - yDest);
+      const gravity = 0.105;
       const vy = -Math.sqrt(2 * gravity * travelY);
-      const vx = (Math.random() - 0.5) * 0.55;
+      const vx = (Math.random() - 0.5) * 0.9;
+      const color = opts?.color ?? pickRandom(PRIMARY_BURST_COLORS);
+      const secondaryColor = pickRandom(COLOR_KEYS.filter((c) => c !== color));
+      const styles: Array<"willow" | "ring" | "peony" | "dual"> = [
+        "dual",
+        "peony",
+        "willow",
+        "ring",
+      ];
 
       rockets.push({
         x,
@@ -221,9 +537,21 @@ export function NewYearDecor() {
         vx,
         vy,
         targetY: yDest,
-        style: styleOverride ?? (Math.random() < 0.68 ? "willow" : "ring"),
+        style: opts?.style ?? pickRandom(styles),
+        color,
+        secondaryColor,
+        scale: opts?.scale ?? 0.95 + Math.random() * 0.42,
         trail: [{ x, y: startY }],
       });
+    };
+
+    const triggerWordShow = () => {
+      const sampled = sampleTextFormation(width, height, isMobile);
+      if (!sampled || sampled.points.length === 0) return;
+      textShow = { ...sampled, elapsed: 0 };
+      // Accompany the word reveal with twin red & blue celebratory side bursts!
+      spawnBurst(width * 0.12, height * 0.28, "dual", "red", "gold", 1.1);
+      spawnBurst(width * 0.88, height * 0.28, "dual", "blue", "platinum", 1.1);
     };
 
     const drawStaticFrame = () => {
@@ -231,9 +559,8 @@ export function NewYearDecor() {
       ctx.globalCompositeOperation = "lighter";
       for (let i = 0; i < bokeh.length; i++) {
         const b = bokeh[i];
-        const sprite = b.sprite === "gold" ? goldBokehSprite : ivoryBokehSprite;
-        ctx.globalAlpha = b.baseAlpha * 0.85;
-        ctx.drawImage(sprite, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+        ctx.globalAlpha = b.baseAlpha * 0.9;
+        ctx.drawImage(bokehSprites[b.color], b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
       }
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
@@ -251,9 +578,11 @@ export function NewYearDecor() {
     let rafId = 0;
     let inView = true;
     let tabVisible = document.visibilityState === "visible";
-    let nextLaunchAt = performance.now() + 1350;
-    let lastTime = performance.now();
-    let initialSalvoDone = false;
+    let startAt = performance.now();
+    let lastTime = startAt;
+    let nextLaunchAt = startAt + 1280; // Right as preloader curtain parts!
+    let nextWordShowAt = startAt + 5600; // First "2027 FROM SK SURE WINS" reveal quickly
+    let openingDone = false;
 
     const io = new IntersectionObserver(
       (entries) => {
@@ -276,7 +605,7 @@ export function NewYearDecor() {
     };
     document.addEventListener("visibilitychange", onVisibility);
 
-    // Subtle delight: click/tap anywhere on empty hero sky to fire a custom golden willow burst
+    // Tap/click any empty spot in the hero sky for an instant giant multi-color burst!
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && target.closest("a, button, input, select, textarea, [role='button']")) return;
@@ -284,7 +613,7 @@ export function NewYearDecor() {
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
       if (px < 0 || py < 0 || px > rect.width || py > rect.height) return;
-      spawnBurst(px, py, "willow");
+      spawnBurst(px, py, Math.random() < 0.5 ? "dual" : "willow", undefined, undefined, 1.3);
     };
     parent.addEventListener("pointerdown", onPointerDown);
 
@@ -294,25 +623,64 @@ export function NewYearDecor() {
         return;
       }
 
-      // Frame-rate independent step clamped so tab switches don't jump
+      const rawDt = (now - lastTime) / 1000;
+      const dtSec = Math.min(rawDt, 0.05);
       const dt = Math.min((now - lastTime) / 16.6667, 2.2);
       lastTime = now;
 
-      // Clean opening double-burst framing left & right right as the preloader opens
-      if (!initialSalvoDone && now >= nextLaunchAt) {
-        initialSalvoDone = true;
-        spawnBurst(width * (isMobile ? 0.16 : 0.17), height * 0.24, "willow");
-        spawnBurst(width * (isMobile ? 0.84 : 0.83), height * 0.28, "ring");
-        nextLaunchAt = now + (isMobile ? 2800 : 2100);
-      } else if (initialSalvoDone && now >= nextLaunchAt) {
-        launchRocket();
-        nextLaunchAt = now + (isMobile ? 2600 + Math.random() * 1400 : 1850 + Math.random() * 1350);
+      // Grand opening multi-color salvo right as the split-curtain preloader finishes
+      if (!openingDone && now >= nextLaunchAt) {
+        openingDone = true;
+        spawnBurst(width * 0.16, height * 0.24, "dual", "red", "gold", 1.25);
+        spawnBurst(width * 0.84, height * 0.24, "dual", "blue", "platinum", 1.25);
+        launchRocket({ x: width * 0.34, y: height * 0.16, color: "gold", scale: 1.15 });
+        launchRocket({ x: width * 0.66, y: height * 0.18, color: "emerald", scale: 1.15 });
+        launchRocket({ x: width * 0.5, y: height * 0.14, color: "violet", scale: 1.2 });
+        nextLaunchAt = now + (isMobile ? 620 : 460);
+      } else if (openingDone && now >= nextLaunchAt) {
+        // Rapid continuous multi-color fireworks (frequent double salvos!)
+        const salvoCount = Math.random() < (isMobile ? 0.32 : 0.48) ? 2 : 1;
+        for (let k = 0; k < salvoCount; k++) {
+          launchRocket();
+        }
+        nextLaunchAt =
+          now + (isMobile ? 540 + Math.random() * 440 : 340 + Math.random() * 380);
+      }
+
+      // Choreographed Sky-Writing Finale: "2027" / "FROM SK SURE WINS"
+      if (!textShow && now >= nextWordShowAt) {
+        triggerWordShow();
+        nextWordShowAt = now + 15500;
       }
 
       ctx.clearRect(0, 0, width, height);
+
+      // Soft dark backdrop veil while the firework word holds so "2027 FROM SK SURE WINS" reads razor-crisp
+      if (textShow) {
+        const e = textShow.elapsed;
+        let veilAlpha = 0;
+        if (e < 0.5) veilAlpha = (e / 0.5) * 0.52;
+        else if (e < 3.6) veilAlpha = 0.52;
+        else if (e < 5.0) veilAlpha = (1 - (e - 3.6) / 1.4) * 0.52;
+        if (veilAlpha > 0.01) {
+          const vg = ctx.createRadialGradient(
+            textShow.centerX,
+            textShow.centerY,
+            textShow.boxH * 0.15,
+            textShow.centerX,
+            textShow.centerY,
+            textShow.boxW * 0.72
+          );
+          vg.addColorStop(0, `rgba(4, 4, 10, ${veilAlpha})`);
+          vg.addColorStop(1, "rgba(4, 4, 10, 0)");
+          ctx.fillStyle = vg;
+          ctx.fillRect(0, 0, width, height);
+        }
+      }
+
       ctx.globalCompositeOperation = "lighter";
 
-      // 1. Soft rising champagne bokeh orbs
+      // 1. Soft rising multi-color bokeh orbs
       for (let i = 0; i < bokeh.length; i++) {
         const b = bokeh[i];
         b.y += b.vy * dt;
@@ -321,53 +689,48 @@ export function NewYearDecor() {
 
         if (b.y < -b.r) {
           b.y = height + b.r;
-          const leftSide = Math.random() < 0.5;
-          b.x =
-            Math.random() < 0.68
-              ? leftSide
-                ? Math.random() * width * 0.34
-                : width * (0.66 + Math.random() * 0.34)
-              : Math.random() * width;
+          b.x = Math.random() * width;
+          b.color = pickRandom(COLOR_KEYS);
         }
 
         const alpha = b.baseAlpha * (0.72 + Math.sin(b.phase) * 0.28);
-        const sprite = b.sprite === "gold" ? goldBokehSprite : ivoryBokehSprite;
         ctx.globalAlpha = alpha;
-        ctx.drawImage(sprite, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+        ctx.drawImage(bokehSprites[b.color], b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
       }
 
-      // 2. Ascending firework rockets with delicate champagne slipstream
+      // 2. Ascending firework rockets with bright glowing tails
       for (let i = rockets.length - 1; i >= 0; i--) {
         const r = rockets[i];
         r.trail.push({ x: r.x, y: r.y });
-        if (r.trail.length > 7) r.trail.shift();
+        if (r.trail.length > 8) r.trail.shift();
 
         r.x += r.vx * dt;
         r.y += r.vy * dt;
-        r.vy += 0.095 * dt;
+        r.vy += 0.105 * dt;
 
         const prev = r.trail[0];
+        const pal = PALETTES[r.color];
         const grad = ctx.createLinearGradient(prev.x, prev.y, r.x, r.y);
-        grad.addColorStop(0, "rgba(212, 175, 55, 0)");
-        grad.addColorStop(1, "rgba(255, 246, 210, 0.85)");
-        ctx.globalAlpha = 0.85;
+        grad.addColorStop(0, `hsla(${pal.hue}, ${pal.sat}%, 60%, 0)`);
+        grad.addColorStop(1, `hsla(${pal.hue}, ${pal.sat}%, 85%, 0.92)`);
+        ctx.globalAlpha = 0.9;
         ctx.strokeStyle = grad;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 2.1;
         ctx.beginPath();
         ctx.moveTo(prev.x, prev.y);
         ctx.lineTo(r.x, r.y);
         ctx.stroke();
 
-        ctx.globalAlpha = 0.9;
-        ctx.drawImage(sparkFlareSprite, r.x - 6, r.y - 6, 12, 12);
+        ctx.globalAlpha = 0.95;
+        ctx.drawImage(flareSprites[r.color], r.x - 9, r.y - 9, 18, 18);
 
-        if (r.vy >= -0.35 || r.y <= r.targetY) {
-          spawnBurst(r.x, r.y, r.style);
+        if (r.vy >= -0.4 || r.y <= r.targetY) {
+          spawnBurst(r.x, r.y, r.style, r.color, r.secondaryColor, r.scale);
           rockets.splice(i, 1);
         }
       }
 
-      // 3. Weeping-willow gold & platinum sparks with real drag + gravity + shimmer
+      // 3. Large vibrant multi-color explosion sparks with silky glowing trails
       for (let i = sparks.length - 1; i >= 0; i--) {
         const s = sparks[i];
         s.life -= dt;
@@ -377,7 +740,7 @@ export function NewYearDecor() {
         }
 
         s.trail.push({ x: s.x, y: s.y });
-        if (s.trail.length > 6) s.trail.shift();
+        if (s.trail.length > 7) s.trail.shift();
 
         const dragFactor = Math.pow(s.drag, dt);
         s.vx *= dragFactor;
@@ -386,16 +749,16 @@ export function NewYearDecor() {
         s.x += s.vx * dt;
         s.y += s.vy * dt;
 
-        const t = s.life / s.maxLife; // 1 -> 0
-        // Subtle ember twinkle near tail end
-        const flicker = t < 0.42 ? 0.65 + 0.35 * Math.sin(now * 0.025 + s.twinkleOffset) : 1;
-        const alpha = Math.pow(t, 1.35) * flicker;
-        const lightness = s.isPlatinum ? 88 + t * 12 : 52 + t * 44;
+        const t = s.life / s.maxLife;
+        const flicker =
+          t < 0.48 ? 0.6 + 0.4 * Math.sin(now * 0.03 + s.twinkleOffset) : 1;
+        const alpha = Math.pow(t, 1.2) * flicker;
+        const lightness = s.color === "platinum" ? 88 + t * 12 : 56 + t * 38;
 
         const tail = s.trail[0];
-        ctx.globalAlpha = alpha * 0.82;
+        ctx.globalAlpha = alpha * 0.9;
         ctx.strokeStyle = `hsl(${s.hue}, ${s.sat}%, ${lightness}%)`;
-        ctx.lineWidth = s.size * (0.45 + t * 0.85);
+        ctx.lineWidth = s.size * (0.45 + t * 0.95);
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.moveTo(tail.x, tail.y);
@@ -405,11 +768,74 @@ export function NewYearDecor() {
         ctx.lineTo(s.x, s.y);
         ctx.stroke();
 
-        // Crisp hot-white ember tip flare
-        if (t > 0.25) {
-          const flareR = s.size * (2.6 + t * 2.2);
-          ctx.globalAlpha = alpha * 0.65;
-          ctx.drawImage(sparkFlareSprite, s.x - flareR, s.y - flareR, flareR * 2, flareR * 2);
+        // Vivid color-matched ember flare head
+        if (t > 0.2) {
+          const flareR = s.size * (3.2 + t * 2.8);
+          ctx.globalAlpha = alpha * 0.72;
+          ctx.drawImage(
+            flareSprites[s.color],
+            s.x - flareR,
+            s.y - flareR,
+            flareR * 2,
+            flareR * 2
+          );
+        }
+      }
+
+      // 4. Choreographed Firework Text Formation ("2027" / "FROM SK SURE WINS")
+      if (textShow) {
+        textShow.elapsed += dtSec;
+        const e = textShow.elapsed;
+        const holdEnd = 3.55;
+        const endAt = 5.4;
+
+        if (e >= endAt) {
+          textShow = null;
+        } else {
+          const pts = textShow.points;
+          for (let i = 0; i < pts.length; i++) {
+            const p = pts[i];
+            let alpha = 1;
+
+            if (e < holdEnd) {
+              // Phase 1: Explosive bloom into exact letterform (ease-out quart)
+              const local = Math.max(0, Math.min((e - p.delay) / 0.68, 1));
+              const eased = 1 - Math.pow(1 - local, 4);
+              p.x = p.sx + (p.tx - p.sx) * eased;
+              p.y = p.sy + (p.ty - p.sy) * eased;
+              const twinkle = 0.72 + 0.28 * Math.sin(now * 0.014 + p.phase);
+              alpha = Math.min(local * 1.4, 1) * twinkle;
+            } else {
+              // Phase 3: Dissolve gracefully into falling glowing firework embers
+              const dtDiss = e - holdEnd;
+              const norm = Math.min(dtDiss / (endAt - holdEnd), 1);
+              p.vy += 0.065 * dt;
+              p.vx *= Math.pow(0.985, dt);
+              p.x += p.vx * dt;
+              p.y += p.vy * dt;
+              const twinkle = 0.55 + 0.45 * Math.sin(now * 0.028 + p.phase);
+              alpha = Math.pow(1 - norm, 1.3) * twinkle;
+            }
+
+            if (alpha <= 0.02) continue;
+
+            const flareR = p.size * (p.isHeadline ? 3.9 : 3.2);
+            ctx.globalAlpha = alpha * 0.92;
+            ctx.drawImage(
+              flareSprites[p.color],
+              p.x - flareR,
+              p.y - flareR,
+              flareR * 2,
+              flareR * 2
+            );
+
+            // Crisp pinpoint hot core so every letter stays super sharp
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = `hsl(${p.hue}, ${Math.max(25, p.sat - 35)}%, 94%)`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * 0.55, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
 
@@ -466,7 +892,6 @@ const pad2 = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 /**
  * Refined Luxury Horology Countdown to 2027 (Kampala / EAT UTC+3).
  * Automatically flips to "Happy New Year 2027" once midnight arrives.
- * SSR-safe: avoids hydration mismatch by mounting ticking digits client-side.
  */
 export function NewYearBadge() {
   const [time, setTime] = useState<TimeLeft | null>(null);
@@ -479,7 +904,6 @@ export function NewYearBadge() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Stable height placeholder before client mount to avoid layout shift
   if (!time) {
     return (
       <div
