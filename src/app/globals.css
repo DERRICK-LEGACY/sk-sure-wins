@@ -179,49 +179,6 @@ h1, h2, h3, h4, h5, h6 {
   pointer-events: none;
 }
 
-/* New Year 2027 Hero Decorations (GPU-composited only) */
-@keyframes ny-sway {
-  0%, 100% { transform: rotate(-2deg); }
-  50% { transform: rotate(2deg); }
-}
-
-@keyframes ny-burst {
-  0% { transform: scale(0.55) rotate(0deg); opacity: 0; }
-  22% { opacity: 0.72; }
-  65% { transform: scale(1.06) rotate(12deg); opacity: 0.35; }
-  100% { transform: scale(1.16) rotate(18deg); opacity: 0; }
-}
-
-@keyframes ny-drift {
-  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
-  50% { transform: translate3d(0, -10px, 0) rotate(16deg); }
-}
-
-@keyframes ny-twinkle {
-  0%, 100% { opacity: 0.25; transform: scale(0.8); }
-  50% { opacity: 0.95; transform: scale(1.2); }
-}
-
-@keyframes ny-shimmer {
-  0% { transform: translate3d(-130%, 0, 0) skewX(-20deg); }
-  45%, 100% { transform: translate3d(260%, 0, 0) skewX(-20deg); }
-}
-
-.ny-sway-a { animation: ny-sway 5.4s ease-in-out infinite; }
-.ny-sway-b { animation: ny-sway 6.6s ease-in-out -1.8s infinite; }
-.ny-sway-c { animation: ny-sway 4.8s ease-in-out -0.9s infinite; }
-
-.ny-burst-a { animation: ny-burst 4.8s ease-out infinite; }
-.ny-burst-b { animation: ny-burst 5.8s ease-out -2.1s infinite; }
-.ny-burst-c { animation: ny-burst 6.4s ease-out -3.4s infinite; }
-
-.ny-drift-a { animation: ny-drift 6.8s ease-in-out infinite; }
-.ny-drift-b { animation: ny-drift 8.2s ease-in-out -2.2s infinite; }
-
-.ny-twinkle { animation: ny-twinkle 3.4s ease-in-out infinite; }
-.ny-twinkle-delay { animation: ny-twinkle 4.2s ease-in-out -1.9s infinite; }
-.ny-shimmer { animation: ny-shimmer 4.6s ease-in-out 0.8s infinite; }
-
 /* Luxury Preloader (GPU-composited only) */
 @keyframes pl-spin {
   to { transform: rotate(360deg); }
